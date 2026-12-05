@@ -21,8 +21,6 @@ body:
     id: expected
     attributes:
       label: What you expected
-    validations:
-      required: true
   - type: textarea
     id: repro
     attributes:
@@ -31,22 +29,16 @@ body:
         1.
         2.
         3.
-    validations:
-      required: true
   - type: input
     id: plugin_version
     attributes:
       label: Plugin version
       description: The cadence entry from `hermes plugins list --json` (version and source).
-    validations:
-      required: true
   - type: input
     id: hermes_version
     attributes:
       label: Hermes version
       description: Output of `hermes --version`.
-    validations:
-      required: true
   - type: dropdown
     id: surface
     attributes:
@@ -57,8 +49,6 @@ body:
         - Slack
         - Other messaging platform
         - Other
-    validations:
-      required: true
   - type: input
     id: os
     attributes:
@@ -82,7 +72,5 @@ body:
       label: Checks
       options:
         - label: I searched existing issues for this problem.
-          required: true
         - label: This report contains no secrets, tokens or private messages.
-          required: true
         - label: An AI agent helped draft this report, and I reviewed it.
