@@ -65,6 +65,18 @@ def test_respond_last_wins_usage_success_only_scratch(engine):
     assert e.store.list_occurrences(w.id)[-1].state=='interrupted'
 
 
+def test_empty_reply_needs_explicit_silent_verdict_for_this_turn(engine):
+    arm(engine)
+    engine.tick()
+    start(engine)
+    accept = engine.intake.accept_empty_reply
+    assert accept('sid', 'turn') is None
+    for notify in (False, True):
+        assert engine.tool.handle(dict(action='respond', outcome='progress', notify=notify), session_id='sid')['ok']
+        assert accept('sid', 'turn') is (None if notify else True)
+        assert accept('sid', 'another-turn') is None
+
+
 def test_stale_ack_and_owner_reply_force_silent(engine):
     e = engine
     w = arm(e,cancel_on_reply=True)

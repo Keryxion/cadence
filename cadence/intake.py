@@ -892,6 +892,19 @@ class Intake:
         return None
 
     @fail_open
+    def accept_empty_reply(self, session_id='', turn_id='', platform='', **kwargs):
+        if not turn_id or delegated_child(platform):
+            return None
+        flight = self.flights.get(session_id)
+        if not flight or flight.turn_id != turn_id or flight.invalid or flight.owner_replied:
+            return None
+        occurrence = self.engine.store.get_occurrence(flight.wake_id, flight.dedupe_key)
+        if (occurrence and occurrence.state == 'started' and occurrence.attempt == flight.attempt
+                and occurrence.outcome is not None and not occurrence.notify):
+            return True
+        return None
+
+    @fail_open
     def transform_llm_output(self,response_text='',session_id='',turn_id='',**kwargs):
         if delegated_child(kwargs.get('platform','')): return None
         e,s=self.engine,self.engine.store
