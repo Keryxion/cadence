@@ -17,7 +17,7 @@ LOG=logging.getLogger('cadence')
 _RUNTIMES={}
 _GUARD=threading.RLock()
 HOOKS=('pre_tool_call','pre_gateway_dispatch','gateway_platform_event','pre_llm_call',
-       'pre_api_request','post_api_request','transform_llm_output','on_session_end','agent_loop_stopped',
+       'pre_api_request','post_api_request','accept_empty_reply','transform_llm_output','on_session_end','agent_loop_stopped',
        'on_session_reset','kanban_task_completed','kanban_task_blocked',
        'on_kanban_worker_exited','subagent_stop','api_request_error')
 EVENTS={'kanban_task_completed':'kanban_completed','kanban_task_blocked':'kanban_blocked',
