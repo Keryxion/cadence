@@ -132,7 +132,37 @@ def test_cancelled_timer_and_pulse_turn_eligibility(engine):
     wake = arm(e, 'every')
     e.dispatch(pending(e, wake))
     start(e)
-    assert call(e, {'at':'30s'})['error'] == 'verified_owner_turn_required'
+    result = call(e, {'at':'30s'})
+    assert result['armed']
+    assert not e.store.get_wake(result['id']).owner_requested
+
+
+def test_internal_notification_without_cadence_flight_can_schedule(engine):
+    e = engine
+    text = 'A background subagent completed.'
+    e.intake.pre_llm_call(session_id='sid', turn_id='background', user_message=text, platform='telegram',
+                          conversation_history=[{'role':'user','content':text,'display_kind':'async_delegation_complete'}])
+    assert not e.intake.flight_for('sid', KEY)
+    result = call(e, {'at':'30s'})
+    assert result['armed']
+    wake = e.store.get_wake(result['id'])
+    assert not wake.owner_requested
+    assert wake.trigger_json['continuation'] == {'chat':KEY, 'session':'sid', 'turn':'background'}
+
+
+def test_agent_follow_up_obeys_interruption_budget(engine):
+    e = engine
+    text = 'Background task completed.'
+    e.intake.pre_llm_call(session_id='sid', turn_id='background', user_message=text, platform='telegram',
+                          conversation_history=[{'role':'user','content':text,'display_kind':'internal_notification'}])
+    timer = call(e, {'at':'30s'})['id']
+    e.intake.on_session_end(session_id='sid', turn_id='background')
+    for _ in range(e.policy.interruption_capacity):
+        e.interruption_tokens(KEY, spend=True)
+    e.clock.advance(30)
+    e.tick()
+    assert not e.ctx.calls
+    assert e.store.list_occurrences(timer)[0].error == 'interruption_limit'
 
 def test_silent_continuation_rearm_preserves_empty_bucket(engine):
     e = engine
@@ -267,9 +297,11 @@ def test_owner_correction_folded_into_pulse_is_verified_by_runtime(engine):
     wake = arm(e, 'every', role=True)
     e.dispatch(pending(e, wake))
     start(e)
-    assert call(e, {'at':'30s'})['error'] == 'verified_owner_turn_required'
+    first = call(e, {'at':'30s'})
+    assert not e.store.get_wake(first['id']).owner_requested
     fold(e, mid='correction', text='Follow up on my correction in 30 seconds')
-    assert call(e, {'at':'30s'})['armed'] is True
+    second = call(e, {'at':'30s'})
+    assert e.store.get_wake(second['id']).owner_requested
 
 
 def test_old_turn_cleanup_does_not_revoke_current_correction(engine):
@@ -287,7 +319,8 @@ def test_bot_message_cannot_supply_owner_authority(engine):
     e.store.set_meta('nonhuman:'+KEY+':bot-message', '1')
     e.intake.pre_llm_call(session_id='sid', turn_id='bot', platform='telegram', user_message='Check again',
         conversation_history=[{'role':'user','content':'Check again','platform_message_id':'bot-message'}])
-    assert call(e, {'at':'30s'})['error'] == 'verified_owner_turn_required'
+    result = call(e, {'at':'30s'})
+    assert not e.store.get_wake(result['id']).owner_requested
 
 
 def test_gateway_worker_acknowledges_follow_up_after_intervening_turn(engine):

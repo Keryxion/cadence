@@ -18,9 +18,10 @@ Accept exactly one of these JSON shapes; reject extra fields:
 {"cancel":"timer_id"}
 ```
 
-`at` is a relative delay from 15 seconds through 15 minutes inclusive. Only a
-verified owner turn or its continuation may arm a timer. Each call creates an
-independent timer; replacing one requires explicitly cancelling its ID. Arming
+`at` is a relative delay from 15 seconds through 15 minutes inclusive. A live
+turn in the current conversation may arm a timer. Verified owner turns and their
+continuations retain owner-requested status; other agent turns use agent budgets.
+Each call creates an independent timer; replacing one requires explicitly cancelling its ID. Arming
 returns `id`, `armed: true`, and `due_at` as an absolute UTC timestamp.
 
 Cancellation is scoped to this conversation, safe to repeat, and returns the
@@ -38,7 +39,7 @@ owner-requested work does not itself spend an interruption token.
 
 ## Acceptance
 
-Enforce exact call shapes, delay bounds and owner-turn eligibility. Verify
+Enforce exact call shapes, delay bounds and live-turn/session eligibility. Verify
 independent timers, cancellation isolation/idempotence, restart persistence,
 new-session orphaning, busy-chat consumption, execution admission and intervening
 message context. Never count a queued timer as a started turn.
