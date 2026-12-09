@@ -107,8 +107,9 @@ The owner can use `/cadence status`, `desk`, `list`, `why <id>`, `pause`, `resum
 `delete`, `budget <id> <minimum> <budget>`, and `on`/`off`. `/cadence` is a control
 panel, not an owner reply. Only the owner can enable a disabled conversation.
 
-`follow_up` is a separate short continuation tool for owner work already
-underway (15 seconds through 15 minutes). `request` communicates with explicitly
+`follow_up` is a separate one-shot continuation tool for work already
+underway (15 seconds through 15 minutes). Agent-initiated follow-ups use normal
+agent budgets and consent. `request` communicates with explicitly
 self-named conversations in this profile; names come from `request names`, and
 each participant opts in with `request rename`. Titles and raw route IDs are not
 address fallbacks. Scheduled work always fires in the chat that owns it; ask
