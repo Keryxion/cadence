@@ -15,6 +15,10 @@ counts as pending for five minutes. Re-run the workflow to retry a failed
 request or one that still has no status after five minutes. A host can return
 to the same `main` commit after running an alpha SHA.
 
+If an older Crow job reports success after a newer deployment succeeded, GitHub
+Actions requests the newer SHA again only if it still matches the host's
+current PR or `main`. A delayed notification alone does not trigger a retry.
+
 GitHub Actions only creates a deployment for the selected SHA and environment.
 It runs trusted workflow code without checking out the PR. Crow receives the
 deployment webhook and runs `.crow/alpha.yaml` with `skip_clone`, sending
