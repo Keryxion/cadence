@@ -1,17 +1,26 @@
 # Cadence alpha delivery
 
-`alpha:sakura`, `alpha:penny` and `alpha:hermie` on a same-repository PR select
-that Hermes host. Adding a label, pushing while labeled, or reopening creates a
-GitHub deployment of the PR **head SHA**, environment `sakura`, `penny` or `hermie`.
-Removing a label stops future requests; it does not cancel queued work or restore
-the host. Multiple labels deploy to multiple hosts. There is no test gate here
-(`required_contexts: []`); label only trusted code that is ready to execute.
+Each push to `main` deploys its latest commit to Sakura, Penny and Hermie unless
+an open PR in this repository holds that host's label (`alpha:sakura`, `alpha:penny`
+or `alpha:hermie`). Forks cannot deploy or reserve a host.
 
-The workflow runs base-branch `pull_request_target` code without checking out PR
-code. Forks are refused. Crow receives the deployment webhook and runs
-`.crow/alpha.yaml` with `skip_clone`, SSHing `deploy <40-hex SHA>` with a restricted
-key. Same-repository PR authors are trusted: Crow's pipeline configuration and
-all deployed Python are executable code. This is not a sandbox for untrusted PRs.
+Adding a label deploys the PR head to that host. Pushing to the PR or reopening
+it updates all its labeled hosts. Removing a label or closing the PR returns each
+released host to the latest `main`. If another open PR still has that label, the
+most recently updated remaining PR takes over.
+
+GitHub Actions checks the latest deployment for each host. It skips the same SHA
+while queued, pending, in progress or successful. A deployment with no status
+counts as pending for five minutes. Re-run the workflow to retry a failed
+request or one that still has no status after five minutes. A host can return
+to the same `main` commit after running an alpha SHA.
+
+GitHub Actions only creates a deployment for the selected SHA and environment.
+It runs trusted workflow code without checking out the PR. Crow receives the
+deployment webhook and runs `.crow/alpha.yaml` with `skip_clone`, sending
+`deploy <40-hex SHA>` over SSH with a restricted key. Crow reports status on
+the GitHub deployment. Only label trusted code ready to run. The deployment
+does not wait for tests, and the selected commit supplies the Crow workflow.
 
 The independently installed forced command locks the plugin checkout, refuses
 local changes, fetches the exact SHA, detaches HEAD, and restarts the system
@@ -88,7 +97,8 @@ restart failure, and its own poller health check rather than Converse's route.
 
 ## Local checks
 
-`python -m pytest tests/test_alpha_delivery.py -q` exercises validation,
+`python -m pytest tests/test_alpha_delivery.py tests/test_alpha_workflow.py -q`
+exercises host selection, SHA deduplication, validation,
 preflight, success, health and restart failure, rollback failure, and the workflow
 trust boundary. Git, sudo/systemctl, sleep, lock command and deployment health
 are mocked for script tests; separate helper tests use temporary SQLite state
