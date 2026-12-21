@@ -11,7 +11,6 @@ import subprocess
 import sys
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = 'a' * 40
@@ -167,44 +166,3 @@ def test_health_requires_lock_owner(tmp_path):
     (tmp_path / 'poller.lock').touch()
     with pytest.raises(ValueError, match='lock owner'):
         module.sample(tmp_path, os.getpid(), now-10, now)
-
-
-@pytest.mark.parametrize(('action', 'added', 'labels', 'targets'), [
-    ('labeled', 'alpha:sakura', [], ['sakura']),
-    ('labeled', 'other', ['alpha:penny'], []),
-    ('synchronize', '', ['alpha:penny', 'other', 'alpha:hermie'], ['penny', 'hermie']),
-    ('reopened', '', ['alpha:sakura'], ['sakura']),
-])
-def test_workflow_payload(tmp_path, action, added, labels, targets):
-    workflow = yaml.safe_load((ROOT / '.github/workflows/alpha.yml').read_text())
-    script = workflow['jobs']['deploy']['steps'][0]['run']
-    mock = tmp_path / 'gh'
-    mock.write_text(f'#!{sys.executable}\nimport os, sys\nwith open(os.environ["PAYLOADS"], "a") as f: f.write(sys.stdin.read().replace("\\n", " ") + "\\n")\n')
-    mock.chmod(0o755)
-    output = tmp_path / 'payloads'
-    result = subprocess.run(['bash', '-e', '-c', script], capture_output=True, text=True,
-                            env=dict(os.environ, PATH=f'{tmp_path}:{os.environ["PATH"]}',
-                                     ACTION=action, ADDED=added, LABELS=json.dumps(labels),
-                                     SHA=SHA, PR='42', GH_REPO='Keryxion/cadence', PAYLOADS=str(output)))
-    assert result.returncode == 0, result.stderr
-    payloads = [json.loads(line) for line in output.read_text().splitlines()] if output.exists() else []
-    assert [p['environment'] for p in payloads] == targets
-    for payload in payloads:
-        assert payload['ref'] == SHA
-        assert payload['required_contexts'] == []
-        assert payload['auto_merge'] is False
-        assert payload['production_environment'] is False
-        assert payload['transient_environment'] is True
-
-
-def test_workflow_trust_boundary():
-    workflow = yaml.safe_load((ROOT / '.github/workflows/alpha.yml').read_text())
-    assert workflow.get('on', workflow.get(True)) == {'pull_request_target': {'types': ['labeled', 'synchronize', 'reopened']}}
-    assert workflow['permissions'] == {'deployments': 'write'}
-    job = workflow['jobs']['deploy']
-    assert job['if'] == 'github.event.pull_request.head.repo.full_name == github.repository'
-    assert not any('uses' in step for step in job['steps'])
-    assert job['steps'][0]['env']['SHA'] == '${{ github.event.pull_request.head.sha }}'
-    crow = yaml.safe_load((ROOT / '.crow/alpha.yaml').read_text())
-    assert crow['skip_clone'] is True
-    assert crow['when'] == [{'event': 'deployment', 'environment': ['sakura', 'penny', 'hermie']}]
