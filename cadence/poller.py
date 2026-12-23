@@ -609,7 +609,7 @@ class Poller:
     def message_hold_reason(self,w,s):
         """Agent recurring work may continue while its messages are held."""
         if getattr(self, 'responsibilities', None) and s is not None:
-            if 'continuation' in w.trigger_json or not w.role and owner_class(w) and one_shot(w): return ''
+            if not w.role and owner_class(w) and one_shot(w): return ''
             if s.unanswered_count >= self.policy.max_unanswered and not w.owner_requested: return 'unanswered'
             return 'interruption_limit' if not self.interruption_tokens(s.session_key) else ''
         if s is None or not holds_messages(w):

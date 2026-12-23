@@ -422,6 +422,24 @@ def test_claimed_check_losing_consent_cannot_start_or_spend(modern):
     assert e.store.get_wake(rid).fires==0
 
 
+def test_agent_follow_up_uses_modern_notification_budget(modern):
+    from test_follow_up import call as continuation
+    e = modern
+    text = 'Background work completed.'
+    e.intake.pre_llm_call(session_id='sid', turn_id='background', user_message=text, platform='telegram',
+                          conversation_history=[{'role':'user','content':text,'display_kind':'internal_notification'}])
+    timer = continuation(e, {'at':'30s'})['id']
+    wake = e.store.get_wake(timer)
+    assert not wake.owner_requested
+    e.intake.on_session_end(session_id='sid', turn_id='background')
+    for _ in range(e.policy.interruption_capacity):
+        e.interruption_tokens(KEY, spend=True)
+    e.clock.advance(30)
+    e.tick()
+    assert not e.ctx.calls
+    assert e.store.list_occurrences(timer)[0].error == 'interruption_limit'
+
+
 def test_initial_and_notes_are_not_exposed_by_timer_inspection(modern):
     from test_follow_up import owner, call as continuation
     e=modern

@@ -358,7 +358,7 @@ class Responsibilities:
             self.store.agent_cost_today(w.session_key, e.policy.resolved_timezone())['cost_microusd']/1e6 >= e.policy.daily_cost_limit_usd):
             return 'daily_cost_cap', True, None
         not_before = float(self.store.get_meta('not_before:' + o.id) or 0)
-        if not w.responsibility_id and not origin and not w.trigger_json.get('own_time'):
+        if not w.responsibility_id and not w.trigger_json.get('own_time'):
             from .policy import is_watcher, owner_class, one_shot
             mute=e.policy.unanswered_gate(w,session.unanswered_count)
             if mute: return mute,mute.startswith('held_'),None
@@ -668,7 +668,7 @@ class Responsibilities:
         return self.budgets.available(name, cap, rate, initial=min(cap, self.engine.policy.interruption_initial))
 
     def allow_notification(self, w, o, session):
-        if 'continuation' in w.trigger_json or w.owner_requested and not w.role: return True
+        if w.owner_requested and not w.role: return True
         if session.unanswered_count >= self.engine.policy.max_unanswered: return False
         return self.budgets.reserve('notification:' + self.ticket(o), [self.notification_scope()])
 

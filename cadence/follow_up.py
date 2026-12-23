@@ -1,4 +1,4 @@
-"""One continuation bound to a verified owner turn in this chat."""
+"""One continuation bound to a live turn in this chat."""
 from .clock import format_timestamp
 
 from .model import Wake
@@ -12,7 +12,7 @@ DESCRIPTION = ("Resume work already underway in this conversation once, in 15 se
                "When due, it gives you another turn in the current conversation with a Follow-up fired signal showing the scheduled and current times. "
                "If this conversation already has a turn underway, the timer is consumed without queuing a continuation. "
                "Armed timers survive gateway restarts. /new orphans them so they cannot resume in the new conversation. "
-               "Only an owner turn or its continuation may arm one. Requested continuations leave interruption tokens unchanged.")
+               "Owner-requested continuations leave interruption tokens unchanged; agent continuations use normal budgets.")
 SCHEMA = {'name': 'follow_up', 'description': DESCRIPTION, 'parameters': {
     'type': 'object', 'properties': {
         'at': {'type': 'string', 'description':'Relative duration, for example 30s, 2 minutes, or 1m30s. Bounds 15s–15m inclusive.'},
@@ -49,25 +49,32 @@ def handle(tool, args, *, session_id='', **kwargs):
             return {'error': 'at must be a relative duration from 15s through 15m inclusive'}
         if not session.enabled or e.paused():
             return {'error': 'session_off'}
-        requests = getattr(e,'requests',None)
-        if requests and session_id in requests.turns:
-            return {'error':'verified_owner_turn_required'}
         flight = e.intake.flight_for(session_id, key)
         session = e.store.get_session(key)
         if session.current_session_id != session_id:
             return {'error':'wrong_session'}
-        origin = None
-        if flight and flight.session_id == session_id and not flight.invalid:
+        turn = e.intake.turns.get(session_id)
+        if not turn or session.busy_since is None or e.intake.bindings.get(session_id) != key:
+            return {'error':'verified_owner_turn_required'}
+        origin = dict(chat=key, session=session_id, turn=turn)
+        requested = False
+        if flight:
+            if flight.session_id != session_id or flight.invalid or flight.turn_id != turn:
+                return {'error':'verified_owner_turn_required'}
             parent = e.store.get_wake(flight.wake_id)
             occurrence = e.store.get_occurrence(flight.wake_id, flight.dedupe_key)
-            if parent and occurrence and occurrence.state == 'started' and occurrence.attempt == flight.attempt:
-                if flight.owner_replied and verified_owner(e, session_id, key):
-                    origin = e.intake.owner_turn_refs[session_id]
-                else:
-                    origin = parent.trigger_json.get('continuation')
-        elif not flight and verified_owner(e, session_id, key):
+            if not parent or not occurrence or occurrence.state != 'started' or occurrence.attempt != flight.attempt:
+                return {'error':'verified_owner_turn_required'}
+            if flight.owner_replied and verified_owner(e, session_id, key):
+                origin = e.intake.owner_turn_refs[session_id]
+                requested = True
+            elif parent.trigger_json.get('continuation'):
+                origin = parent.trigger_json['continuation']
+                requested = parent.owner_requested
+        elif verified_owner(e, session_id, key) and not (getattr(e, 'requests', None) and session_id in e.requests.turns):
             origin = e.intake.owner_turn_refs[session_id]
-        if not origin or origin['chat'] != key:
+            requested = True
+        if origin.get('chat') != key:
             return {'error': 'verified_owner_turn_required'}
         active = [w for w in e.store.list_wakes() if w.status in {'active', 'proposed'}]
         gate = e.policy.creation_gate(session_key=key, platform=session.platform, chat_type=session.chat_type,
@@ -79,7 +86,7 @@ def handle(tool, args, *, session_id='', **kwargs):
         w = e.store.create_wake(Wake(key, 'Follow-up fired', 'at',
             managed=bool(getattr(e,'responsibilities',None)),
             platform=session.platform, chat_type=session.chat_type, chat_id=session.chat_id,
-            armed_session_id=session_id, next_due_at=e.clock.now()+seconds, owner_requested=True,
+            armed_session_id=session_id, next_due_at=e.clock.now()+seconds, owner_requested=requested,
             trigger_json={'kind': 'at', 'continuation': origin}))
     e.signal()
     return {'id': w.id, 'armed': True,
